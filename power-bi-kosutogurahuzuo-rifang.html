@@ -1,0 +1,563 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Power BI コストグラフ作り方</title>
+    <style>
+      :root{
+        --bg:#edf1f5; --surface:#ffffff; --surface2:#f5f8fa;
+        --ink:#16212c; --muted:#5a6b7a; --border:#d5dfe8;
+        --yellow:#f2c811; --yellow-ink:#5c4a00;
+        --red:#e23b3b; --green:#1faa59; --darkred:#9e1b1b;
+        --code-bg:#14202d; --code-ink:#eef4f9;
+        --shadow:0 10px 28px rgba(22,33,44,.08);
+      }
+      @media (prefers-color-scheme: dark){
+        :root{
+          --bg:#0e151d; --surface:#17212d; --surface2:#1d2937;
+          --ink:#eef4f9; --muted:#a3b4c4; --border:#2b3a4a;
+          --yellow-ink:#ffe27a;
+          --code-bg:#0b121a; --code-ink:#eef4f9;
+          --shadow:0 10px 28px rgba(0,0,0,.35);
+        }
+      }
+      *{box-sizing:border-box}
+      body{
+        margin:0; background:var(--bg); color:var(--ink);
+        font-family:"Yu Gothic UI","Yu Gothic","Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;
+        -webkit-font-smoothing:antialiased;
+        padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+      }
+      main{max-width:980px;margin:0 auto;padding:22px 16px 44px}
+      h1{font-size:clamp(27px,5.4vw,40px);line-height:1.25;margin:0 0 8px;font-weight:900;letter-spacing:.01em}
+      h1 .y{background:linear-gradient(transparent 62%,var(--yellow) 62%);padding:0 .08em}
+      .lead{font-size:16.5px;line-height:1.75;margin:0 0 16px;max-width:46em}
+      .lead b{white-space:nowrap}
+      .map{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin:0 0 16px;font-weight:800;font-size:14px}
+      .map span{background:var(--surface);border:1.5px solid var(--border);border-radius:999px;padding:7px 12px}
+      .map i{font-style:normal;color:var(--muted)}
+      .card{background:var(--surface);border:1.5px solid var(--border);border-radius:20px;padding:19px;box-shadow:var(--shadow);margin-bottom:15px}
+      .card h2{font-size:21px;font-weight:900;margin:0 0 6px;line-height:1.4}
+      .card h3{font-size:16.5px;font-weight:900;margin:18px 0 7px}
+      .card p{line-height:1.75;margin:6px 0}
+      .muted{color:var(--muted)}
+      .small{font-size:13.5px}
+      ol.steps{margin:8px 0;padding-left:1.45em;line-height:1.85}
+      ol.steps li{margin:3px 0}
+      ul.tight{margin:8px 0;padding-left:1.3em;line-height:1.8}
+      .path{font-weight:900;background:var(--surface2);border:1.5px solid var(--border);border-radius:9px;padding:1px 7px;white-space:nowrap}
+      code{font-family:Consolas,"Cascadia Mono","SF Mono",monospace;font-size:.94em;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:0 5px}
+      pre{
+        margin:9px 0 13px;background:var(--code-bg);color:var(--code-ink);
+        border-radius:14px;padding:14px 16px;line-height:1.65;
+        font-family:Consolas,"Cascadia Mono","SF Mono",monospace;font-size:14.5px;
+        white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all;
+      }
+      pre .cm{color:#9fc3dd}
+      .dax-name{font-weight:900;margin:14px 0 0}
+      .dax-name .tag{font-size:12px;font-weight:900;color:var(--yellow-ink);background:var(--yellow);border-radius:999px;padding:2px 9px;margin-left:7px;vertical-align:2px}
+      table{width:100%;border-collapse:collapse;margin:10px 0;font-variant-numeric:tabular-nums}
+      th,td{border:1.5px solid var(--border);padding:8px 10px;text-align:right;line-height:1.45}
+      th{background:var(--surface2);font-weight:900}
+      th:first-child,td:first-child{text-align:left}
+      .num{font-variant-numeric:tabular-nums}
+      .note{border:1.5px solid var(--border);background:var(--surface2);border-radius:14px;padding:11px 14px;line-height:1.75;margin:12px 0}
+      .note b:first-child{color:var(--yellow-ink)}
+
+      /* ===== Finished-chart mock: plain HTML bars, no JS ===== */
+      .chart-card{background:#14202d;color:#eef4f9;border-color:#26384a}
+      .chart-head{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:flex-end;justify-content:space-between}
+      .chart-head h2{margin:0}
+      .slicer-example{display:flex;gap:6px;align-items:center;font-size:13px;font-weight:800;color:#a9bfd2}
+      .slicer-example span{border:1.5px solid #3a5068;border-radius:999px;padding:6px 12px;color:#dbe7f2}
+      .slicer-example span.on{background:var(--yellow);border-color:var(--yellow);color:#241d00}
+      .legend{display:flex;flex-wrap:wrap;gap:7px 18px;font-size:14px;font-weight:800;margin:13px 0 4px}
+      .legend span{display:inline-flex;align-items:center;gap:7px}
+      .sw{width:18px;height:18px;border-radius:5px;display:inline-block}
+      .sw.red{background:var(--red)} .sw.green{background:var(--green)} .sw.darkred{background:var(--darkred)}
+      .dash{width:27px;border-top:3px dashed #fff;display:inline-block}
+      .chart-wrap{padding-top:30px}
+      .plot{position:relative;height:340px;margin-left:56px;margin-right:8px}
+      .gridline{position:absolute;left:0;right:0;border-top:1.5px solid #26384a}
+      .gridline .ylab{position:absolute;left:-56px;width:46px;text-align:right;transform:translateY(-50%);font-size:14px;font-weight:800;color:#a9bfd2;font-variant-numeric:tabular-nums}
+      .target-line{position:absolute;left:0;right:0;bottom:50%;border-top:3px dashed #fff;z-index:4;pointer-events:none}
+      .target-line .tlab{position:absolute;left:2px;bottom:6px;font-size:14.5px;font-weight:900;background:#14202d;padding:1px 8px;border-radius:6px;white-space:nowrap}
+      .bars{position:absolute;inset:0;display:flex;z-index:2}
+      .col{flex:1 1 0;position:relative;min-width:0}
+      .bar{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:min(78px,66%);display:flex;flex-direction:column-reverse;border-radius:8px 8px 0 0;overflow:visible}
+      .seg{position:relative;width:100%}
+      .seg.cost{background:var(--red)}
+      .seg.save{background:var(--green);border-radius:8px 8px 0 0}
+      .seg.over{background:var(--darkred);border-radius:8px 8px 0 0}
+      .seg .slab{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#fff;font-weight:900;font-size:clamp(13px,2.6vw,19px);font-variant-numeric:tabular-nums;white-space:nowrap;text-align:center;line-height:1.25}
+      .seg .slab small{display:block;font-size:.76em}
+      .total-lab{
+        position:absolute;left:50%;transform:translate(-50%,0);z-index:5;
+        background:#0b121a;color:#fff;border:1.5px solid #43596f;border-radius:999px;
+        font-weight:900;font-size:clamp(13px,2.7vw,19px);padding:2px 10px;white-space:nowrap;
+        font-variant-numeric:tabular-nums;
+      }
+      .xlabels{display:flex;margin-left:56px;margin-right:8px;margin-top:9px}
+      .xlabels span{flex:1 1 0;text-align:center;font-size:21px;font-weight:900}
+      .chart-foot{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:15px;font-size:15px;font-weight:800}
+      .chart-foot .g{color:#3dd68c}.chart-foot .r{color:#ff8a82}
+
+      .wells{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:12px 0}
+      .well{background:var(--surface2);border:1.5px solid var(--border);border-radius:15px;padding:13px 15px}
+      .well h3{margin:0 0 8px;font-size:15px}
+      .well ul{margin:0;padding-left:1.15em;line-height:1.85;font-weight:700}
+      .swatch{display:inline-block;width:17px;height:17px;border-radius:5px;vertical-align:-3px;margin-right:7px;border:1px solid rgba(0,0,0,.18)}
+      textarea.copy-all{
+        width:100%;min-height:430px;resize:vertical;
+        background:var(--code-bg);color:var(--code-ink);border:0;border-radius:14px;
+        padding:15px 16px;line-height:1.7;font-size:14px;
+        font-family:Consolas,"Cascadia Mono","SF Mono",monospace;
+      }
+      textarea.copy-all:focus{outline:3px solid var(--yellow);outline-offset:2px}
+      .check{list-style:none;margin:8px 0;padding:0;line-height:1.85}
+      .check li{padding-left:1.7em;position:relative;margin:4px 0}
+      .check li::before{content:"✓";position:absolute;left:0;font-weight:900;color:var(--green)}
+      @media (max-width:680px){
+        main{padding:16px 12px 36px}
+        .card{padding:15px 13px;border-radius:17px}
+        .plot{height:300px;margin-left:55px}
+        .gridline .ylab{left:-55px;width:46px;font-size:12px;white-space:nowrap}
+        .xlabels{margin-left:55px}
+        .bar{width:82%}
+        .seg .slab{font-size:11.5px}
+        .total-lab{font-size:12px;padding:1px 7px}
+        .wells{grid-template-columns:1fr}
+        th,td{padding:7px 7px;font-size:14px}
+        pre{font-size:13.5px;padding:12px}
+        .path{white-space:normal}
+      }
+      @media print{
+        body{background:#fff}
+        .card{box-shadow:none;break-inside:avoid}
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Power BI <span class="y">コストグラフ</span>作り方</h1>
+      <p class="lead">
+        月〜金の費用を、<b>赤＝使った分</b>・<b>緑＝浮いた分</b>・<b>濃い赤＝超過</b>で見せるグラフです。
+        別PCでも、このページの手順とDAXをコピーすれば同じものが作れます。
+      </p>
+      <div class="map" aria-label="作る順番">
+        <span>1 データ</span><i>→</i><span>2 順列</span><i>→</i><span>3 メジャー3つ</span><i>→</i>
+        <span>4 表示メジャー3つ</span><i>→</i><span>5 グラフ</span><i>→</i><span>6 色・ラベル</span>
+      </div>
+
+      <section class="card chart-card" aria-label="完成イメージ">
+        <div class="chart-head">
+          <h2>完成イメージ</h2>
+          <div class="slicer-example" aria-label="表示切替スライサーの例">
+            表示切替 <span class="on">全部</span><span>実績だけ</span><span>削減だけ</span>
+          </div>
+        </div>
+        <div class="legend">
+          <span><i class="sw red"></i>コスト内（赤）</span>
+          <span><i class="sw green"></i>削減（緑）</span>
+          <span><i class="sw darkred"></i>超過（濃い赤）</span>
+          <span><i class="dash"></i>ターゲット 5,000円（白破線）</span>
+        </div>
+        <div class="chart-wrap">
+          <div class="plot" role="img"
+               aria-label="月曜日 費用4,000円、削減1,000円。火曜日 費用4,000円、削減1,000円。水曜日 費用1,000円、削減4,000円。木曜日 費用5,000円、削減0円。金曜日 費用9,000円、超過4,000円。ターゲットは1日5,000円。">
+            <div class="gridline" style="bottom:0%"><span class="ylab">0</span></div>
+            <div class="gridline" style="bottom:20%"><span class="ylab">2,000</span></div>
+            <div class="gridline" style="bottom:40%"><span class="ylab">4,000</span></div>
+            <div class="gridline" style="bottom:60%"><span class="ylab">6,000</span></div>
+            <div class="gridline" style="bottom:80%"><span class="ylab">8,000</span></div>
+            <div class="gridline" style="bottom:100%"><span class="ylab">10,000</span></div>
+            <div class="bars">
+              <div class="col">
+                <div class="bar" style="height:50%">
+                  <div class="seg cost" style="height:80%"></div>
+                  <div class="seg save" style="height:20%"><span class="slab">+1,000</span></div>
+                </div>
+                <span class="total-lab" style="bottom:calc(40% - 38px)">4,000</span>
+              </div>
+              <div class="col">
+                <div class="bar" style="height:50%">
+                  <div class="seg cost" style="height:80%"></div>
+                  <div class="seg save" style="height:20%"><span class="slab">+1,000</span></div>
+                </div>
+                <span class="total-lab" style="bottom:calc(40% - 38px)">4,000</span>
+              </div>
+              <div class="col">
+                <div class="bar" style="height:50%">
+                  <div class="seg cost" style="height:20%"></div>
+                  <div class="seg save" style="height:80%"><span class="slab">+4,000</span></div>
+                </div>
+                <span class="total-lab" style="bottom:calc(10% + 7px)">1,000</span>
+              </div>
+              <div class="col">
+                <div class="bar" style="height:50%">
+                  <div class="seg cost" style="height:100%;border-radius:8px 8px 0 0"></div>
+                </div>
+                <span class="total-lab" style="bottom:calc(50% + 7px)">5,000</span>
+              </div>
+              <div class="col">
+                <div class="bar" style="height:90%">
+                  <div class="seg cost" style="height:55.56%"></div>
+                  <div class="seg over" style="height:44.44%"><span class="slab"><small>超過</small>+4,000</span></div>
+                </div>
+                <span class="total-lab" style="bottom:calc(90% + 7px)">9,000</span>
+              </div>
+            </div>
+            <div class="target-line"><span class="tlab">ターゲット 5,000円</span></div>
+          </div>
+          <div class="xlabels" aria-hidden="true"><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span></div>
+        </div>
+        <div class="chart-foot">
+          <span>費用合計 <span class="r">23,000円</span></span>
+          <span>ターゲット合計 25,000円</span>
+          <span>削減 <span class="g">+2,000円</span></span>
+        </div>
+      </section>
+
+      <section class="card" aria-label="データを作る">
+        <h2>1. データを作る</h2>
+        <ol class="steps">
+          <li>Power BI Desktopで新規レポートを開く。</li>
+          <li><span class="path">ホーム → データの入力</span> を押す。</li>
+          <li>テーブル名を <code>コスト</code> にして、下の表どおり入力し、<span class="path">読み込み</span>。</li>
+        </ol>
+        <table>
+          <thead><tr><th>曜日</th><th>費用</th><th>ターゲット</th><th>順</th></tr></thead>
+          <tbody>
+            <tr><td>月</td><td>4,000</td><td>5,000</td><td>1</td></tr>
+            <tr><td>火</td><td>4,000</td><td>5,000</td><td>2</td></tr>
+            <tr><td>水</td><td>1,000</td><td>5,000</td><td>3</td></tr>
+            <tr><td>木</td><td>5,000</td><td>5,000</td><td>4</td></tr>
+            <tr><td>金</td><td>9,000</td><td>5,000</td><td>5</td></tr>
+          </tbody>
+        </table>
+        <p class="small muted">コピー用（タブ区切り）:</p>
+        <pre>曜日	費用	ターゲット	順
+月	4000	5000	1
+火	4000	5000	2
+水	1000	5000	3
+木	5000	5000	4
+金	9000	5000	5</pre>
+        <div class="note"><b>順列が大事:</b> 「順」は月〜金の並びを固定するための列です。費用・ターゲット・順は数値、曜日はテキストにします。</div>
+      </section>
+
+      <section class="card" aria-label="曜日順を固定する">
+        <h2>2. 曜日順を固定する</h2>
+        <ol class="steps">
+          <li>左端の <span class="path">データビュー</span> を開き、テーブル <code>コスト</code> を選ぶ。</li>
+          <li><code>曜日</code> 列の見出しをクリックして列を選択する。</li>
+          <li><span class="path">列ツール → 列で並べ替え → 順</span> を選ぶ。</li>
+          <li><span class="path">レポートビュー</span> に戻る。</li>
+        </ol>
+        <p>これでグラフの横軸が、五十音順ではなく <b>月 → 火 → 水 → 木 → 金</b> になります。</p>
+      </section>
+
+      <section class="card" aria-label="メジャー3つ">
+        <h2>3. メジャー3つを作る</h2>
+        <p>
+          データペインで <code>コスト</code> を右クリック → <span class="path">新しいメジャー</span>
+          （または <span class="path">モデリング → 新しいメジャー</span>）。
+          下のDAXを1つずつ貼り付けて確定します。コード部分をクリックすると全体を選択できます。
+        </p>
+
+        <p class="dax-name">コスト内 <span class="tag">赤</span></p>
+        <pre>コスト内 =
+MIN(
+    SUM('コスト'[費用]),
+    MAX('コスト'[ターゲット])
+)</pre>
+
+        <p class="dax-name">超過 <span class="tag">濃い赤</span></p>
+        <pre>超過 =
+MAX(
+    SUM('コスト'[費用]) - MAX('コスト'[ターゲット]),
+    0
+)</pre>
+
+        <p class="dax-name">削減 <span class="tag">緑</span></p>
+        <pre>削減 =
+MAX(
+    MAX('コスト'[ターゲット]) - SUM('コスト'[費用]),
+    0
+)</pre>
+
+        <table aria-label="メジャーの計算結果">
+          <thead><tr><th>曜日</th><th>費用</th><th>コスト内</th><th>超過</th><th>削減</th></tr></thead>
+          <tbody>
+            <tr><td>月</td><td>4,000</td><td>4,000</td><td>0</td><td>1,000</td></tr>
+            <tr><td>火</td><td>4,000</td><td>4,000</td><td>0</td><td>1,000</td></tr>
+            <tr><td>水</td><td>1,000</td><td>1,000</td><td>0</td><td>4,000</td></tr>
+            <tr><td>木</td><td>5,000</td><td>5,000</td><td>0</td><td>0</td></tr>
+            <tr><td>金</td><td>9,000</td><td>5,000</td><td>4,000</td><td>0</td></tr>
+          </tbody>
+        </table>
+        <p class="small muted">読み方: ターゲット5,000円までが「コスト内」。超えた分だけ「超過」、余った分だけ「削減」になります。</p>
+      </section>
+
+      <section class="card" aria-label="表示切替スライサーと表示メジャー">
+        <h2>4. スライサー切替＋表示メジャー3つ</h2>
+        <h3>4-1. 切替用テーブルを作る</h3>
+        <ol class="steps">
+          <li><span class="path">ホーム → データの入力</span> で、テーブル名 <code>表示切替</code>、列名 <code>モード</code> を作る。</li>
+          <li>下の3行を入力して <span class="path">読み込み</span>。</li>
+          <li><b>リレーションシップは作らない</b>（つながっていない表のまま使います）。</li>
+        </ol>
+        <pre>モード
+全部
+実績だけ
+削減だけ</pre>
+
+        <h3>4-2. 表示メジャー3つを作る</h3>
+        <p class="small muted">グラフに入れるのは、元の3つではなく、こちらの「表示_」付き3つです。</p>
+
+        <p class="dax-name">表示_コスト内</p>
+        <pre>表示_コスト内 =
+VAR モード = SELECTEDVALUE('表示切替'[モード], "全部")
+RETURN
+    IF(
+        モード = "全部" || モード = "実績だけ",
+        [コスト内],
+        BLANK()
+    )</pre>
+
+        <p class="dax-name">表示_超過</p>
+        <pre>表示_超過 =
+VAR モード = SELECTEDVALUE('表示切替'[モード], "全部")
+RETURN
+    IF(
+        モード = "全部" || モード = "実績だけ",
+        [超過],
+        BLANK()
+    )</pre>
+
+        <p class="dax-name">表示_削減</p>
+        <pre>表示_削減 =
+VAR モード = SELECTEDVALUE('表示切替'[モード], "全部")
+RETURN
+    IF(
+        モード = "全部" || モード = "削減だけ",
+        [削減],
+        BLANK()
+    )</pre>
+
+        <h3>4-3. 合計ラベル用メジャーを作る</h3>
+        <pre>合計ラベル =
+VAR モード = SELECTEDVALUE('表示切替'[モード], "全部")
+RETURN
+    IF(
+        モード = "削減だけ",
+        BLANK(),
+        SUM('コスト'[費用])
+    )</pre>
+
+        <table aria-label="スライサー切替の見え方">
+          <thead><tr><th>スライサー</th><th>見える棒</th><th>使いどころ</th></tr></thead>
+          <tbody>
+            <tr><td>全部</td><td>赤＋緑／濃い赤</td><td>普段の確認</td></tr>
+            <tr><td>実績だけ</td><td>赤＋濃い赤</td><td>実際に使った額だけ見る</td></tr>
+            <tr><td>削減だけ</td><td>緑だけ</td><td>浮いた分だけ比べる</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="card" aria-label="グラフを作る">
+        <h2>5. グラフを作る</h2>
+        <ol class="steps">
+          <li>視覚化ペインで <span class="path">折れ線グラフと積み上げ縦棒グラフ</span> を追加する。</li>
+          <li>下のとおり、フィールドをドラッグして入れる。</li>
+          <li>列のY軸の3つは、このビジュアルでの名前を <code>コスト内</code>・<code>超過</code>・<code>削減</code> に変更する
+              （フィールド名をダブルクリック、または右クリック → このビジュアルの名前を変更）。</li>
+          <li>線のY軸の <code>ターゲット</code> は、右クリック → 集計方法 → <span class="path">最大</span> にする。</li>
+          <li>グラフ右上の <span class="path">… → 軸の並べ替え → 曜日</span>、並べ替え順は <span class="path">昇順</span>。</li>
+        </ol>
+        <div class="wells">
+          <div class="well">
+            <h3>X軸</h3>
+            <ul><li>曜日</li></ul>
+          </div>
+          <div class="well">
+            <h3>列のY軸（上から順に）</h3>
+            <ul>
+              <li>表示_コスト内</li>
+              <li>表示_超過</li>
+              <li>表示_削減</li>
+            </ul>
+          </div>
+          <div class="well">
+            <h3>線のY軸</h3>
+            <ul>
+              <li>ターゲット（最大）</li>
+              <li>合計ラベル</li>
+            </ul>
+          </div>
+        </div>
+
+        <h3>スライサーを置く</h3>
+        <ol class="steps">
+          <li>視覚化ペインで <span class="path">スライサー</span> を追加し、<code>表示切替[モード]</code> を入れる。</li>
+          <li>書式設定でスタイルを <span class="path">タイル</span>（またはボタン）にする。</li>
+          <li><span class="path">単一選択</span> をオンにして、<code>全部</code> を選んでおく。</li>
+        </ol>
+      </section>
+
+      <section class="card" aria-label="色とラベル">
+        <h2>6. 色・白破線・合計ラベル</h2>
+        <p>グラフを選んで、視覚化ペインの <span class="path">書式設定</span>（ペンキのアイコン）で設定します。</p>
+        <table aria-label="色の設定">
+          <thead><tr><th>対象</th><th>色</th><th>コード</th></tr></thead>
+          <tbody>
+            <tr><td><span class="swatch" style="background:#e23b3b"></span>コスト内</td><td>赤</td><td>#E23B3B</td></tr>
+            <tr><td><span class="swatch" style="background:#1faa59"></span>削減</td><td>緑</td><td>#1FAA59</td></tr>
+            <tr><td><span class="swatch" style="background:#9e1b1b"></span>超過</td><td>濃い赤</td><td>#9E1B1B</td></tr>
+            <tr><td><span class="swatch" style="background:#14202d"></span>グラフ背景</td><td>濃い紺</td><td>#14202D</td></tr>
+            <tr><td><span class="swatch" style="background:#ffffff"></span>ターゲット線</td><td>白・破線</td><td>#FFFFFF</td></tr>
+          </tbody>
+        </table>
+        <ol class="steps">
+          <li><span class="path">全般 → 効果 → 背景</span> を濃い紺 <code>#14202D</code> にする（白破線を見せるため）。</li>
+          <li><span class="path">列 → 色</span> で、コスト内＝赤、超過＝濃い赤、削減＝緑にする。</li>
+          <li><span class="path">線</span> で「ターゲット」系列を選び、色＝白、線のスタイル＝破線、幅＝3、マーカー＝オフ。</li>
+          <li>「合計ラベル」系列は、線の色の透明度を100%にして見えなくし、マーカー＝オフにする。
+              透明度が選べない場合は、背景と同じ <code>#14202D</code>・幅1で代用します。</li>
+          <li><span class="path">データラベル</span> をオンにする。超過・削減は「内側中央」、合計ラベルは「上」。
+              コスト内のラベルは、合計ラベルと重なるのでオフでOKです。</li>
+          <li>データラベルの色は白、太字、表示単位は「なし」、小数点以下は0桁。</li>
+          <li><span class="path">Y軸</span> は最小0・最大10,000。線のY軸は第2軸にせず、列と同じ目盛りにそろえる。</li>
+          <li>凡例はオフ、タイトルは「コストグラフ（ターゲット 5,000円）」などにすると分かりやすいです。</li>
+        </ol>
+        <div class="note">
+          <b>合計ラベルの仕組み:</b> 「合計ラベル」は折れ線系列として入れ、線だけ消して数字だけ残します。
+          だから月の4,000円のように、棒の途中（赤と緑の境目）にも実績合計が出せます。
+        </div>
+      </section>
+
+      <section class="card" aria-label="確認">
+        <h2>7. できたか確認</h2>
+        <ul class="check">
+          <li>横軸が 月 → 火 → 水 → 木 → 金 の順になっている。</li>
+          <li>月・火は赤4,000＋緑1,000、水は赤1,000＋緑4,000。</li>
+          <li>木は赤5,000だけ、金は赤5,000＋濃い赤4,000で、合計ラベルが9,000。</li>
+          <li>白破線が5,000円の高さを通っている。</li>
+          <li>スライサーを「実績だけ」「削減だけ」に変えると、棒が切り替わる。</li>
+        </ul>
+        <h3>うまくいかない時</h3>
+        <ul class="tight">
+          <li><b>曜日順がバラバラ</b> → 手順2の「列で並べ替え → 順」が未設定です。</li>
+          <li><b>スライサーが効かない</b> → グラフに入っているのが「表示_」付きメジャーか確認します。</li>
+          <li><b>白破線が見えない</b> → グラフ背景が濃い色になっているか確認します。</li>
+          <li><b>ラベルが出ない</b> → まずグラフ自体を大きくします。重なると自動で隠れることがあります。</li>
+          <li><b>DAXエラー</b> → 括弧の閉じ忘れ・余分な括弧を、上のコードと1文字ずつ見比べます。</li>
+        </ul>
+      </section>
+
+      <section class="card" aria-label="手順を全部コピー">
+        <h2>手順を全部コピー</h2>
+        <p>下の枠をクリックして <code>Ctrl+A</code> → <code>Ctrl+C</code> で、データ・DAX・手順をまとめてコピーできます。</p>
+        <textarea class="copy-all" readonly aria-label="手順とDAXの全文">Power BI コストグラフ作り方
+
+■1. データ（ホーム→データの入力、テーブル名「コスト」）
+曜日	費用	ターゲット	順
+月	4000	5000	1
+火	4000	5000	2
+水	1000	5000	3
+木	5000	5000	4
+金	9000	5000	5
+
+■2. 曜日順
+データビューで「曜日」列を選択 → 列ツール → 列で並べ替え → 順
+
+■3. メジャー3つ（コストを右クリック→新しいメジャー）
+コスト内 =
+MIN(
+    SUM('コスト'[費用]),
+    MAX('コスト'[ターゲット])
+)
+
+超過 =
+MAX(
+    SUM('コスト'[費用]) - MAX('コスト'[ターゲット]),
+    0
+)
+
+削減 =
+MAX(
+    MAX('コスト'[ターゲット]) - SUM('コスト'[費用]),
+    0
+)
+
+■4. 切替テーブル（ホーム→データの入力、テーブル名「表示切替」、リレーションシップなし）
+モード
+全部
+実績だけ
+削減だけ
+
+■5. 表示メジャー3つ＋合計ラベル
+表示_コスト内 =
+VAR モード = SELECTEDVALUE('表示切替'[モード], "全部")
+RETURN
+    IF(
+        モード = "全部" || モード = "実績だけ",
+        [コスト内],
+        BLANK()
+    )
+
+表示_超過 =
+VAR モード = SELECTEDVALUE('表示切替'[モード], "全部")
+RETURN
+    IF(
+        モード = "全部" || モード = "実績だけ",
+        [超過],
+        BLANK()
+    )
+
+表示_削減 =
+VAR モード = SELECTEDVALUE('表示切替'[モード], "全部")
+RETURN
+    IF(
+        モード = "全部" || モード = "削減だけ",
+        [削減],
+        BLANK()
+    )
+
+合計ラベル =
+VAR モード = SELECTEDVALUE('表示切替'[モード], "全部")
+RETURN
+    IF(
+        モード = "削減だけ",
+        BLANK(),
+        SUM('コスト'[費用])
+    )
+
+■6. グラフ（折れ線グラフと積み上げ縦棒グラフ）
+X軸: 曜日
+列のY軸: 表示_コスト内 → 表示_超過 → 表示_削減
+  ※このビジュアルでの名前を コスト内／超過／削減 に変更
+線のY軸: ターゲット（集計方法=最大）、合計ラベル
+軸の並べ替え: 曜日・昇順
+
+■7. スライサー
+スライサーに 表示切替[モード]、スタイル=タイル、単一選択オン、初期値=全部
+
+■8. 色・ラベル
+背景 #14202D（濃い紺）
+コスト内 #E23B3B（赤）／削減 #1FAA59（緑）／超過 #9E1B1B（濃い赤）
+ターゲット線: 白 #FFFFFF・破線・幅3・マーカーなし
+合計ラベル系列: 線は透明（または背景色）・マーカーなし・データラベルは上
+データラベル: オン、白・太字、超過と削減は内側中央、コスト内はオフ
+Y軸: 最小0・最大10000、線のY軸は第2軸にしない
+
+■確認
+月 赤4000+緑1000／火 赤4000+緑1000／水 赤1000+緑4000
+木 赤5000／金 赤5000+濃い赤4000、合計ラベル9000
+白破線は5000円、スライサーで 全部／実績だけ／削減だけ が切り替わる</textarea>
+      </section>
+    </main>
+  </body>
+</html>
